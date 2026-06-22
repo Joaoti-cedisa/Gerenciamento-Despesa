@@ -1,0 +1,18 @@
+{
+  "name": "gerenciamento-despesas",
+  "version": "1.0.0",
+  "description": "Cedisa — Sistema de Gerenciamento de Despesas e Notas Fiscais",
+  "private": true,
+  "scripts": {
+    "start": "node backend/dist/index.js",
+    "build": "npm run build --prefix frontend && npm run build --prefix backend",
+    "dev:backend": "npm run dev --prefix backend",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "db:push": "npm run db:push --prefix backend",
+    "db:studio": "npm run db:studio --prefix backend",
+    "migrate:data": "npm run migrate:data --prefix backend"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

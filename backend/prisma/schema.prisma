@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum FormaPagamento {
+  DDA
+  DEPOSITO
+}
+
+enum Frequencia {
+  MENSAL
+  TRIMESTRAL
+  SEMESTRAL
+  ANUAL
+  EVENTUAL
+}
+
+model Fornecedor {
+  id        String     @id @default(uuid())
+  nome      String     @unique
+  cobracas  Cobranca[]
+  orcamentos Orcamento[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@map("fornecedores")
+}
+
+model Cobranca {
+  id               String         @id @default(uuid())
+  fornecedorId     String
+  fornecedor       Fornecedor     @relation(fields: [fornecedorId], references: [id], onDelete: Cascade)
+  descricao        String
+  valor_sugerido   Decimal?       @db.Decimal(15, 2)
+  tem_contrato     Boolean        @default(false)
+  forma_pagamento  FormaPagamento
+  padrao_emissao   Int?
+  prazo_vencimento Int?
+  frequencia       Frequencia
+  mes_inicio       Int            @default(1)
+  observacoes      String?
+  ativa            Boolean        @default(true)
+  lancamentos      Lancamento[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@map("cobracas")
+}
+
+model Orcamento {
+  id           String     @id @default(uuid())
+  fornecedorId String
+  fornecedor   Fornecedor @relation(fields: [fornecedorId], references: [id], onDelete: Cascade)
+  ano          Int
+  valor_anual  Decimal    @db.Decimal(15, 2)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([fornecedorId, ano])
+  @@map("orcamentos")
+}
+
+model Limite {
+  id          String   @id @default(uuid())
+  ano         Int      @unique
+  valor_anual Decimal  @db.Decimal(15, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("limites")
+}
+
+model Lancamento {
+  id              String    @id @default(uuid())
+  cobrancaId      String
+  cobranca        Cobranca  @relation(fields: [cobrancaId], references: [id], onDelete: Cascade)
+  competencia     String
+  nf_numero       String?
+  valor_realizado Decimal?  @db.Decimal(15, 2)
+  data_vencimento DateTime?
+  nf_lancada      Boolean   @default(false)
+  dda_confirmado  Boolean   @default(false)
+  email_enviado   Boolean   @default(false)
+  observacoes     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([cobrancaId, competencia])
+  @@map("lancamentos")
+}

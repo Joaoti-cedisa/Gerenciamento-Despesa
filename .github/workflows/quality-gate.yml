@@ -1,0 +1,66 @@
+name: Quality Gate
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verificar arquivos obrigatórios
+        run: |
+          files=("README.md" "backend/.env.example" "docs/API.md" "docs/DATABASE.md" "docs/USAGE.md")
+          for file in "${files[@]}"; do
+            if [ ! -s "$file" ]; then
+              echo "❌ Arquivo obrigatório ausente ou vazio: $file"
+              exit 1
+            fi
+            echo "✅ $file"
+          done
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependências (backend)
+        run: npm ci
+        working-directory: backend
+
+      - name: Instalar dependências (frontend)
+        run: npm ci
+        working-directory: frontend
+
+      - name: Type check (backend)
+        run: npx tsc --noEmit
+        working-directory: backend
+
+      - name: Type check (frontend)
+        run: npm run type-check
+        working-directory: frontend
+
+      - name: Build backend
+        run: npm run build
+        working-directory: backend
+
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
+
+      - name: Verificar endpoint /health
+        run: |
+          if [ ! -f ".healthcheck" ]; then
+            echo "⚠️ .healthcheck não encontrado — verificação de /health ignorada."
+            exit 0
+          fi
+          if ! grep -r '"/health"' backend/src/ 2>/dev/null | grep -q "."; then
+            echo "❌ Endpoint /health não encontrado em backend/src/"
+            exit 1
+          fi
+          echo "✅ /health encontrado"

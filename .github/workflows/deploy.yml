@@ -1,0 +1,91 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy-hmg:
+    name: Deploy HMG
+    runs-on: self-hosted
+    environment: hmg
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependências (backend)
+        run: npm ci
+        working-directory: backend
+
+      - name: Instalar dependências (frontend)
+        run: npm ci
+        working-directory: frontend
+
+      - name: Build frontend
+        run: npm run build
+        working-directory: frontend
+
+      - name: Build backend
+        run: npm run build
+        working-directory: backend
+
+      - name: Restart pm2
+        run: |
+          export PATH="$PATH:$(npm root -g)/.bin"
+          pm2 restart gerenciamento-despesas || pm2 start npm --name "gerenciamento-despesas" -- start
+          pm2 save
+
+      - name: Smoke test
+        run: |
+          if [ ! -f ".healthcheck" ]; then
+            echo "⚠️ .healthcheck não encontrado — smoke test ignorado."
+            exit 0
+          fi
+          sleep 5
+          curl -f http://localhost:${{ secrets.HMG_PORT }}/health || (echo "❌ Smoke test falhou" && exit 1)
+
+  deploy-prod:
+    name: Deploy PROD
+    needs: deploy-hmg
+    runs-on: self-hosted
+    environment: production
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          script: |
+            export GIT_SSH_COMMAND="ssh -i /home/github-runner/.ssh/id_ed25519 -o StrictHostKeyChecking=no"
+            cd /var/dev/gerenciamento-despesas
+            git pull origin main
+
+            cd backend && npm ci && npm run build && cd ..
+            cd frontend && npm ci && npm run build && cd ..
+
+            pm2 restart gerenciamento-despesas || pm2 start npm --name "gerenciamento-despesas" -- start
+            pm2 save
+
+      - name: Smoke test PROD
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.PROD_HOST }}
+          username: ${{ secrets.PROD_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          script: |
+            if [ ! -f "/var/dev/gerenciamento-despesas/.healthcheck" ]; then
+              echo "⚠️ .healthcheck não encontrado — smoke test ignorado."
+              exit 0
+            fi
+            curl -f http://localhost:${{ secrets.PROD_PORT }}/health || (echo "❌ Smoke test falhou" && exit 1)
